@@ -6,11 +6,14 @@ import {ContentModel} from "./db.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import {UserMiddleware} from "./middlewares/userMiddleware.ts"
+import {MONGO_URL} from ""
+import cors from "cors"
 
 const JWT_SECRET = "abc123"
 
 const app = express();
 app.use(express.json());
+app.use(cors());
 
 app.post("/signup", async function(req, res){
 
@@ -79,6 +82,7 @@ app.post("/signin", async function(req, res){
         }, JWT_SECRET)
 
     res.json({
+        token: token,
         msg: "user Signed In"
     })
 })
@@ -135,7 +139,7 @@ app.delete("content", UserMiddleware, async (req, res) => {
 })
 
 const main = ()=>{
-    mongoose.connect("Connection string")
+    mongoose.connect(MONGO_URL)
     app.listen(3000)
 }
 
