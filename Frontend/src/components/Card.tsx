@@ -8,7 +8,7 @@ interface CardProps {
 
 
 export const Card = (props: CardProps) =>{
-    return <div className="rounded-md shadow-lg outline-slate-50 outline-solid m-3 p-4 w-84 bg-blue-300">
+    return <div className="rounded-md shadow-2xl m-3 p-4 w-84 bg-white">
         <div className=" flex justify-between">
         <div className="pl-1 flex items-center h-5">
             <div className="mr-2 ml-2 text-gray-400">

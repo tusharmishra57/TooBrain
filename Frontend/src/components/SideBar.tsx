@@ -1,4 +1,3 @@
-import { Logo } from "../icons/Logo"
 import { TextIcon } from "../icons/TextIcon"
 import { TwitterIcon } from "../icons/TwitterIcon"
 import { YoutubeIcon } from "../icons/YoutubeIcon"
