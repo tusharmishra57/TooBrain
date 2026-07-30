@@ -1,8 +1,8 @@
 import express from "express";
 import mongoose from "mongoose";
 import {z} from "zod";
-import userModel from "";
-import contentModel from "";
+import {UserModel} from "./db.js";
+import {ContentModel} from "./db.js";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import {UserMiddleware} from "./middlewares/userMiddleware.ts"
@@ -33,7 +33,7 @@ app.post("/signup", async function(req, res){
     try{
         const hashedPassword = bcrypt.hash(password, 5);
 
-        await userModel.create({
+        await UserModel.create({
             username: username,
             password: hashedPassword
         })  
@@ -54,7 +54,7 @@ app.post("/signup", async function(req, res){
 app.post("/signin", async function(req, res){
     const {username, password} = req.body;
 
-    const userCheck = await userModel.findOne({
+    const userCheck = await UserModel.findOne({
         username
     })
 
@@ -89,11 +89,11 @@ app.post("/AddContent", UserMiddleware, async function(req, res){
     const {link, type, title, tags} = req.body;
 
     try{
-        await contentModel.create({
+        await ContentModel.create({
             link: link, 
             type: type,
             title: title,
-            tags: tags
+            tags: tags,
             userId: userId
         })
         res.json({
@@ -110,7 +110,7 @@ app.post("/AddContent", UserMiddleware, async function(req, res){
 
 app.get("/content", UserMiddleware, async function (req, res){
     const userId = req.userId;
-    const content = await contentModel.find({
+    const content = await ContentModel.find({
         userId: userId
     }).populate("userId")
 
@@ -124,7 +124,7 @@ app.get("/content", UserMiddleware, async function (req, res){
 app.delete("content", UserMiddleware, async (req, res) => {
     const contentId = req.body.contentId;
 
-    await contentModel.deleteMany({
+    await ContentModel.deleteMany({
         contentId,
         userId: req.userId
     })
