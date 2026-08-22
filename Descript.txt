@@ -1,0 +1,936 @@
+# TooBrain
+
+> **TooBrain is a personal knowledge platform where users create isolated "Brains", upload/add knowledge sources, and ask an AI questions about the knowledge stored inside a particular Brain.**
+
+The core idea:
+
+```
+User
+ │
+ ├── Brain: Web Development
+ │      ├── React.pdf
+ │      ├── Node.pdf
+ │      └── Notes
+ │
+ ├── Brain: DSA
+ │      ├── Arrays.pdf
+ │      └── Trees.pdf
+ │
+ └── Brain: College
+        └── DBMS.pdf
+```
+
+When the user asks a question inside a Brain, the AI answers using the relevant information from **that Brain only**.
+
+---
+
+# 1. Authentication
+
+Keep authentication simple.
+
+### Features
+
+* Sign up
+* Login
+* JWT authentication
+* Password hashing
+* Protected routes
+* User-level authorization
+
+The important security concept is:
+
+```text
+User A
+  │
+  └── Brain A
+       └── Sources A
+```
+
+User A must never be able to access:
+
+```text
+User B
+  │
+  └── Brain B
+```
+
+
+---
+
+# 2. Brains
+
+This is the core concept of TooBrain.
+
+A user can:
+
+* Create a Brain
+* Give it a name
+* Give it an optional description
+* View all their Brains
+* Open a Brain
+* Delete a Brain
+
+For example:
+
+```
+My Brains
+
+┌─────────────────────────┐
+│ Web Development         │
+│ 5 sources               │
+└─────────────────────────┘
+
+┌─────────────────────────┐
+│ Machine Learning        │
+│ 8 sources               │
+└─────────────────────────┘
+
+┌─────────────────────────┐
+│ DSA                     │
+│ 4 sources               │
+└─────────────────────────┘
+```
+
+The important architectural concept is:
+
+> **Every source and every chunk belongs to exactly one Brain.**
+
+Therefore RAG can be scoped to a specific Brain.
+
+---
+
+# 3. Knowledge Sources
+
+Don't try to support every possible source.
+
+only **three source types**.
+
+## PDF
+
+This should be the primary source.
+
+User uploads:
+
+```
+react.pdf
+```
+
+The backend processes it asynchronously.
+
+---
+
+## Text / Notes
+
+Allow the user to directly enter text.
+
+For example:
+
+```
+React hooks allow functional components
+to use state and other React features.
+```
+
+This gets processed through the same pipeline as PDFs.
+
+---
+
+## YouTube URL
+
+Allow:
+
+```
+https://youtube.com/watch?v=...
+```
+
+The backend obtains the transcript and processes it.
+
+This makes the application feel considerably more useful without requiring you to build a web crawler.
+
+---
+
+# 4. Don't add these sources
+
+For the first version, **don't implement**:
+
+* Twitter/X
+* Websites/web crawling
+* DOCX
+* Images
+* OCR
+* Audio
+* Voice
+* Podcasts
+* Browser extension
+
+Three sources are enough:
+
+```
+PDF
+Text
+YouTube
+```
+
+---
+
+# 5. Asynchronous Document Processing
+
+This should be one of the strongest parts of the project.
+
+Don't process everything inside the API request.
+
+Bad approach:
+
+```
+POST /sources
+       │
+       ▼
+Upload PDF
+       │
+       ▼
+Extract text
+       │
+       ▼
+Chunk
+       │
+       ▼
+Generate embeddings
+       │
+       ▼
+Save to DB
+       │
+       ▼
+Response
+```
+
+If the document is large, the request could take a long time.
+
+Instead:
+
+```
+POST /sources
+       │
+       ▼
+Save source metadata
+       │
+       ▼
+Add job to BullMQ
+       │
+       ▼
+Return response
+       │
+       │
+       ▼
+Background Worker
+       │
+       ├── Extract text
+       │
+       ├── Chunk text
+       │
+       ├── Generate embeddings
+       │
+       └── Store in pgvector
+```
+
+This is where Redis and BullMQ actually have a purpose.
+
+---
+
+# 6. Source Processing Status
+
+Each source should have a status.
+
+For example:
+
+```
+PENDING
+PROCESSING
+COMPLETED
+FAILED
+```
+
+Frontend:
+
+```
+React.pdf
+
+Processing...
+```
+
+Then:
+
+```
+React.pdf
+
+Ready ✓
+```
+
+If something fails:
+
+```
+React.pdf
+
+Processing failed
+```
+
+---
+
+# 7. Redis + BullMQ
+
+Use Redis primarily for the ingestion queue.
+
+Architecture:
+
+```
+Express API
+     │
+     │ add job
+     ▼
+Redis
+     │
+     ▼
+BullMQ
+     │
+     ▼
+Worker
+     │
+     ├── PDF parsing
+     ├── YouTube transcript processing
+     ├── Text chunking
+     ├── Embedding generation
+     └── Database insertion
+```
+
+You don't need to artificially use Redis for caching.
+---
+
+# 8. Chunking
+
+After extracting text:
+
+```
+Document
+   ↓
+Clean text
+   ↓
+Split into chunks
+   ↓
+Generate embeddings
+   ↓
+Store chunks
+```
+
+For example:
+
+```
+Document
+ ├── Chunk 1
+ ├── Chunk 2
+ ├── Chunk 3
+ ├── Chunk 4
+ └── Chunk 5
+```
+
+Each chunk should contain something like:
+
+```
+id
+sourceId
+brainId
+content
+embedding
+metadata
+```
+
+You don't need an extremely sophisticated chunking algorithm.
+
+A reasonable fixed-size chunking strategy with overlap is enough for this project.
+
+---
+
+# 9. Embeddings
+
+Each chunk gets converted into a vector.
+
+Conceptually:
+
+```
+"React hooks allow functional components..."
+                 │
+                 ▼
+            Embedding Model
+                 │
+                 ▼
+       [0.021, -0.182, 0.731, ...]
+```
+
+That vector gets stored in PostgreSQL using **pgvector**.
+
+---
+
+# 10. PostgreSQL + pgvector
+
+Your main database can be:
+
+```
+PostgreSQL
+     +
+pgvector
+```
+
+Basic structure:
+
+```
+User
+ │
+ └── Brain
+      │
+      └── Source
+           │
+           └── Chunk
+                │
+                └── Embedding
+```
+
+Potential tables:
+
+```
+users
+brains
+sources
+chunks
+```
+
+That's enough.
+
+You don't need a huge database schema.
+
+---
+
+# 11. RAG Chat assistant called TooAI.
+
+This is the second major part of the project.
+
+User opens:
+
+```
+Web Development Brain
+```
+
+and asks:
+
+> "What is the difference between useMemo and useCallback?"
+
+The flow:
+
+```
+User Question
+      │
+      ▼
+Validate Request
+      │
+      ▼
+Generate Query Embedding
+      │
+      ▼
+pgvector Similarity Search
+      │
+      ▼
+Retrieve Top-K Chunks
+      │
+      ▼
+Build Context
+      │
+      ▼
+LLM
+      │
+      ▼
+Answer
+```
+
+The LLM receives something conceptually like:
+
+```
+System:
+Answer the question using the provided context.
+
+Context:
+[Relevant chunk 1]
+
+[Relevant chunk 2]
+
+[Relevant chunk 3]
+
+Question:
+What is the difference between useMemo and useCallback?
+```
+
+And returns the answer.
+
+---
+
+# 12. Brain-Scoped RAG
+
+This is particularly important.
+
+Suppose:
+
+```
+Brain A = JavaScript
+Brain B = Machine Learning
+```
+
+The user asks a question inside Brain A.
+
+You should **not** search all chunks belonging to the user.
+
+Instead:
+
+```
+Query
+  │
+  ▼
+Embedding
+  │
+  ▼
+pgvector
+  │
+  ▼
+WHERE brain_id = selectedBrain
+  │
+  ▼
+Similarity search
+  │
+  ▼
+Top K chunks
+```
+
+Conceptually:
+
+```sql
+SELECT *
+FROM chunks
+WHERE brain_id = ?
+ORDER BY embedding <=> ?
+LIMIT 5;
+```
+
+This is one of the most important architectural decisions in the application.
+
+---
+
+# 13. Input Validation
+
+Use **Zod** on your API boundary.
+
+Validate:
+
+* Request body
+* URL parameters
+* Query parameters
+* File metadata
+* Brain IDs
+* Source IDs
+* Chat requests
+
+For example:
+
+```text
+POST /brains/:brainId/chat
+```
+
+should validate the question before processing it.
+
+
+# 14. Authorization
+
+Every resource should belong to the authenticated user.
+
+For example:
+
+```
+GET /brains/:brainId
+```
+
+should effectively check:
+
+```
+Does this Brain exist?
+        +
+Does this Brain belong to the authenticated user?
+```
+
+Not simply:
+
+```
+Does Brain ID exist?
+```
+
+Same for:
+
+```
+Sources
+Chunks
+Brains
+```
+
+This prevents horizontal privilege escalation / IDOR-style problems.
+
+---
+
+# 15. Rate Limiting
+
+Keep basic rate limiting.
+
+The most important endpoint is:
+
+```
+POST /brains/:id/chat
+```
+
+because a request can trigger:
+
+```
+Embedding generation
+       +
+Vector search
+       +
+LLM request
+```
+
+You don't want a user hammering that endpoint indefinitely.
+
+You can implement something simple such as:
+
+```
+User → 20 chat requests/minute
+```
+
+You don't need a sophisticated distributed rate-limiting architecture.
+
+---
+
+# 16. Frontend
+
+Keep the frontend relatively simple.
+
+### Pages
+
+```
+/login
+/signup
+/dashboard
+/brain/:id
+```
+
+You don't need separate chat-history pages.
+
+### Dashboard
+
+```
+┌─────────────────────────────────────┐
+│ TooBrain                     Logout  │
+├─────────────────────────────────────┤
+│                                     │
+│ My Brains                    + New  │
+│                                     │
+│ ┌──────────────┐ ┌──────────────┐  │
+│ │ Web Dev      │ │ DSA          │  │
+│ │ 5 sources    │ │ 4 sources    │  │
+│ └──────────────┘ └──────────────┘  │
+│                                     │
+└─────────────────────────────────────┘
+```
+
+### Brain page
+
+```text
+┌─────────────────────────────────────┐
+│ ← Web Development                   │
+├─────────────────────────────────────┤
+│                                     │
+│ Sources                Add Source   │
+│                                     │
+│ React.pdf              ✓ Ready      │
+│ Node.pdf               ✓ Ready      │
+│ React Notes            ✓ Ready      │
+│                                     │
+├─────────────────────────────────────┤
+│                                     │
+│ Ask TooAI                            │
+│                                     │
+│ ┌─────────────────────────────────┐ │
+│ │ What are React hooks?           │ │
+│ └─────────────────────────────────┘ │
+│                                     │
+│                         [Ask]       │
+│                                     │
+│ AI:                                 │
+│ React Hooks are...                  │
+│                                     │
+└─────────────────────────────────────┘
+```
+
+That's enough UI.
+
+---
+
+# 17. Backend API
+
+Keep the API relatively small.
+
+### Authentication
+
+```text
+POST /auth/signup
+POST /auth/login
+```
+
+### Brains
+
+```text
+GET    /brains
+POST   /brains
+GET    /brains/:id
+DELETE /brains/:id
+```
+
+### Sources
+
+```text
+POST   /brains/:id/sources
+GET    /brains/:id/sources
+DELETE /sources/:id
+```
+
+### AI
+
+```text
+POST /brains/:id/chat
+```
+
+That's already enough.
+
+You don't need dozens of endpoints.
+
+---
+
+# 18. Final Technology Stack
+
+Your resume stack would be:
+
+```text
+Frontend:
+React
+TypeScript
+
+Backend:
+Node.js
+Express
+
+Database:
+PostgreSQL
+Prisma
+pgvector
+
+Background Processing:
+Redis
+BullMQ
+
+AI:
+Embeddings
+RAG
+LLM
+
+Security:
+JWT
+Zod
+Rate Limiting
+```
+
+---
+
+# 19. Final Architecture
+
+The overall system:
+
+```text
+                         ┌───────────────────┐
+                         │      React        │
+                         │    TypeScript     │
+                         └─────────┬─────────┘
+                                   │
+                                   │ HTTP
+                                   ▼
+                         ┌───────────────────┐
+                         │     Express       │
+                         │     Node.js       │
+                         └───────┬───┬───────┘
+                                 │   │
+                    ┌────────────┘   └─────────────┐
+                    ▼                              ▼
+          ┌─────────────────┐             ┌────────────────┐
+          │   PostgreSQL    │             │     Redis      │
+          │                 │             │                │
+          │    Prisma       │             │    BullMQ      │
+          │    pgvector     │             └───────┬────────┘
+          └─────────────────┘                     │
+                    ▲                             ▼
+                    │                     ┌────────────────┐
+                    │                     │     Worker     │
+                    │                     │                │
+                    │                     │ Parse          │
+                    │                     │ Chunk          │
+                    │                     │ Embed          │
+                    │                     │ Store          │
+                    │                     └───────┬────────┘
+                    │                             │
+                    └─────────────────────────────┘
+
+
+                    RAG FLOW
+
+              User Question
+                    │
+                    ▼
+             Express API
+                    │
+                    ▼
+          Query Embedding
+                    │
+                    ▼
+              pgvector
+                    │
+            Brain Filter
+                    │
+                    ▼
+              Top-K Chunks
+                    │
+                    ▼
+            Context Builder
+                    │
+                    ▼
+                  LLM
+                    │
+                    ▼
+                Answer
+```
+
+---
+
+# 20. What you should NOT build
+
+To keep the project controlled, I would explicitly avoid:
+
+| Feature                | Decision |
+| ---------------------- | -------- |
+| Authentication         | ✅        |
+| JWT                    | ✅        |
+| Brains                 | ✅        |
+| PDF                    | ✅        |
+| Text/Notes             | ✅        |
+| YouTube                | ✅        |
+| Async ingestion        | ✅        |
+| Redis                  | ✅        |
+| BullMQ                 | ✅        |
+| Chunking               | ✅        |
+| Embeddings             | ✅        |
+| pgvector               | ✅        |
+| RAG                    | ✅        |
+| Brain-scoped retrieval | ✅        |
+| Input validation       | ✅        |
+| Authorization          | ✅        |
+| Rate limiting          | ✅        |
+| Source citations       | ❌        |
+| Chat history           | ❌        |
+| Twitter ingestion      | ❌        |
+| Web crawling           | ❌        |
+| OCR                    | ❌        |
+| Voice                  | ❌        |
+| Collaboration          | ❌        |
+| Payments               | ❌        |
+| Browser extension      | ❌        |
+| WebSockets             | ❌        |
+| AI agents              | ❌        |
+| Multiple LLMs          | ❌        |
+| Microservices          | ❌        |
+
+---
+
+# 21. The exact MVP you should build
+
+If I were setting the project scope for you, I'd define the MVP as:
+
+### Phase 1 — Core application
+
+```text
+Signup/Login
+       ↓
+Dashboard
+       ↓
+Create Brain
+       ↓
+Open Brain
+       ↓
+Add/Delete Sources
+```
+
+### Phase 2 — Ingestion
+
+```text
+PDF/Text/YouTube
+       ↓
+BullMQ
+       ↓
+Worker
+       ↓
+Extract
+       ↓
+Chunk
+       ↓
+Embed
+       ↓
+pgvector
+```
+
+### Phase 3 — RAG
+
+```text
+Question
+   ↓
+Embedding
+   ↓
+Brain-scoped vector search
+   ↓
+Top-K chunks
+   ↓
+LLM
+   ↓
+Answer
+```
+
+### Phase 4 — Production basics
+
+```text
+JWT
+Authorization
+Zod validation
+Rate limiting
+Error handling
+Processing status
+```
+
+**And then stop.**
+
+KEY POINTS-
+1. AI / LLM | Google Gemini (`gemini-3.6-flash`) via `google-genai` SDK | I will provide the API key.
+2. Embeddings | `sentence-transformers` (`all-MiniLM-L6-v2`, 384 dims) |
+3. Use Redis locally 
+4. I will provide the postgres connection string.
+
+Frontend-
+1. Use the logo I provided.
+2. Keep the ui consistent to the logo.
+3. UI should be minimalistic.
+4. Do not use unnecessary animation or gradients.
+
+At last, generate a readme file that contains each and everything.
