@@ -1,0 +1,74 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector")]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  brains    Brain[]
+}
+
+model Brain {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sources     Source[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Source {
+  id        String       @id @default(cuid())
+  name      String
+  type      SourceType
+  status    SourceStatus @default(PENDING)
+  brainId   String
+  brain     Brain        @relation(fields: [brainId], references: [id], onDelete: Cascade)
+  chunks    Chunk[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([brainId])
+}
+
+model Chunk {
+  id        String                      @id @default(cuid())
+  content   String
+  metadata  Json?
+  sourceId  String
+  brainId   String
+  source    Source                      @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  embedding Unsupported("vector(3072)")?
+  createdAt DateTime                    @default(now())
+
+  @@index([brainId])
+  @@index([sourceId])
+}
+
+enum SourceType {
+  PDF
+  TEXT
+  YOUTUBE
+}
+
+enum SourceStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
