@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { brainsApi, sourcesApi, chatApi } from '../api/client';
 import type { Brain, Source, SourceType } from '../types';
+import { FileText, File, Video, Clock, Loader2, CheckCircle2, XCircle, X, ArrowLeft, Sparkles } from 'lucide-react';
 
 // --- Add Source Modal ----------------------------------------------
 function AddSourceModal({
@@ -60,7 +61,7 @@ function AddSourceModal({
               type="button"
               id={`source-tab-${t.toLowerCase()}`}
             >
-              {t === 'PDF' ? '?? PDF' : t === 'TEXT' ? '?? Text' : '? YouTube'}
+              {t === 'PDF' ? <><FileText size={16} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> PDF</> : t === 'TEXT' ? <><File size={16} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> Text</> : <><Video size={16} style={{ display: 'inline', verticalAlign: 'text-bottom' }} /> YouTube</>}
             </button>
           ))}
         </div>
@@ -123,16 +124,16 @@ function AddSourceModal({
 // --- Status badge --------------------------------------------------
 function StatusBadge({ status }: { status: Source['status'] }) {
   const map = {
-    PENDING: { label: 'Pending', cls: 'status-pending', icon: '?' },
-    PROCESSING: { label: 'Processing', cls: 'status-processing', icon: '?' },
-    COMPLETED: { label: 'Ready', cls: 'status-completed', icon: '?' },
-    FAILED: { label: 'Failed', cls: 'status-failed', icon: '?' },
+    PENDING: { label: 'Pending', cls: 'status-pending', Icon: Clock },
+    PROCESSING: { label: 'Processing', cls: 'status-processing', Icon: Loader2 },
+    COMPLETED: { label: 'Ready', cls: 'status-completed', Icon: CheckCircle2 },
+    FAILED: { label: 'Failed', cls: 'status-failed', Icon: XCircle },
   };
-  const { label, cls, icon } = map[status];
+  const { label, cls, Icon } = map[status];
   return (
     <span className={`source-status ${cls}`}>
-      {status === 'PROCESSING' && <span className="spinner" style={{ width: 10, height: 10 }} />}
-      {status !== 'PROCESSING' && <span>{icon}</span>}
+      {status === 'PROCESSING' && <Loader2 size={12} className="spinner" />}
+      {status !== 'PROCESSING' && <Icon size={12} />}
       {label}
     </span>
   );
@@ -231,8 +232,8 @@ export default function BrainPage() {
     <div className="brain-page">
       {/* Header */}
       <div className="brain-header">
-        <button className="back-link" onClick={() => navigate('/dashboard')} id="back-to-dashboard">
-          ? Dashboard
+        <button className="back-link" onClick={() => navigate('/dashboard')} id="back-to-dashboard" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          <ArrowLeft size={16} /> Dashboard
         </button>
         <span style={{ color: 'var(--border-2)' }}>|</span>
         <h1 className="brain-header-title">{brain?.name}</h1>
@@ -271,7 +272,7 @@ export default function BrainPage() {
                     title="Remove source"
                     id={`delete-source-${source.id}`}
                   >
-                    ?
+                    <X size={14} />
                   </button>
                 </div>
               ))
@@ -288,7 +289,7 @@ export default function BrainPage() {
           <div className="chat-messages">
             {messages.length === 0 ? (
               <div className="chat-empty">
-                <div style={{ fontSize: 28 }}>?</div>
+                <div style={{ color: 'var(--primary)', marginBottom: 8 }}><Sparkles size={32} /></div>
                 <div className="chat-empty-title">Ask TooAI anything</div>
                 <div className="chat-empty-sub">Questions are answered using this Brain's sources only.</div>
               </div>
@@ -319,7 +320,7 @@ export default function BrainPage() {
             <textarea
               id="chat-input"
               className="chat-input"
-              placeholder="Ask a question� (Enter to send, Shift+Enter for new line)"
+              placeholder="Ask a question… (Enter to send, Shift+Enter for new line)"
               value={question}
               onChange={e => setQuestion(e.target.value)}
               onKeyDown={handleKeyDown}
