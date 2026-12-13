@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE = '/api';
+const API_BASE = `${import.meta.env.VITE_API_URL}/api`;
 
 export const api = axios.create({
   baseURL: API_BASE,
@@ -65,4 +65,5 @@ export const sourcesApi = {
 export const chatApi = {
   ask: (brainId: string, question: string) =>
     api.post(`/brains/${brainId}/chat`, { question }),
-};
+};
+
