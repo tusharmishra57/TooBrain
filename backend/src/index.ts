@@ -20,13 +20,16 @@ app.use(express.urlencoded({ extended: true }));
 app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'TooBrain API' }));
 
 // Routes
-app.use('/auth', authRoutes);
-app.use('/brains', brainsRoutes);
-app.use('/brains/:id/sources', sourcesRoutes);
-app.use('/brains/:id/chat', chatRoutes);
 
-// DELETE /sources/:id (standalone)
-app.delete('/sources/:id', authMiddleware, deleteSource);
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/brains', brainsRoutes);
+app.use('/api/brains/:id/sources', sourcesRoutes);
+app.use('/api/brains/:id/chat', chatRoutes);
+
+// DELETE /api/sources/:id (standalone)
+app.delete('/api/sources/:id', authMiddleware, deleteSource);
+
 
 // 404 handler
 app.use((_req, res) => {
