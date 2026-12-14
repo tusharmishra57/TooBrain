@@ -46,7 +46,7 @@ export default function Login() {
               id="login-email"
               type="email"
               className="input"
-              placeholder="tushar@gmail.com"
+              placeholder="type - tushar@gmail.com"
               value={email}
               onChange={e => setEmail(e.target.value)}
               required
@@ -59,7 +59,7 @@ export default function Login() {
               id="login-password"
               type="password"
               className="input"
-              placeholder="123456"
+              placeholder="type - 123456"
               value={password}
               onChange={e => setPassword(e.target.value)}
               required
